@@ -1,0 +1,52 @@
+# Configuración general: los secretos vienen de variables de entorno
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: never      # no revelar detalles internos
+    include-stacktrace: never
+
+spring:
+  config:
+    # Lee el archivo .env sin depender de la terminal
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  mail:
+    host: smtp-relay.brevo.com
+    port: 2525                  # Render gratis no bloquea este puerto
+    username: ${MAIL_USER}
+    password: ${MAIL_PASSWORD}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true   # nunca enviar sin cifrado
+      mail.smtp.ssl.checkserveridentity: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5      # el plan gratis tiene pocas conexiones
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate        # Hibernate solo valida; Flyway crea las tablas
+    properties:
+      hibernate.default_schema: tickets
+  flyway:
+    default-schema: tickets     # esquema propio, fuera de la API pública de Supabase
+
+app:
+  jwt-secret: ${JWT_SECRET}
+  mail-from: ${MAIL_FROM}
+  cookie-secure: ${COOKIE_SECURE:true}   # false solo en tu PC
+
+management:
+  health:
+    mail:
+      enabled: false            # el estado no debe conectarse al SMTP
+  endpoints:
+    web:
+      exposure:
+        include: health         # solo se expone el estado
