@@ -38,6 +38,9 @@ public class Usuario {
         this.passwordHash = passwordHash;
     }
 
+    /** Solo lo usa el panel de administración. */
+    public void cambiarRol(Rol nuevo) { this.rol = nuevo; }
+
     /** Marca la cuenta como verificada. */
     public void verificar() { this.verificado = true; }
 }

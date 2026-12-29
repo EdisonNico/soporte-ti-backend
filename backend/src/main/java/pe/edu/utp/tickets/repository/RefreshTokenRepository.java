@@ -12,7 +12,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
     Optional<RefreshToken> findByTokenHash(String tokenHash);
 
     /** Cierra todas las sesiones de un usuario. */
-    @Modifying
+    @Modifying(flushAutomatically = true)
     @Query("update RefreshToken r set r.revocado = true where r.usuario.id = :id")
     void revocarTodos(@Param("id") Long usuarioId);
 }

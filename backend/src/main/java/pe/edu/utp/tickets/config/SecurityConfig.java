@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -38,7 +39,10 @@ public class SecurityConfig {
             .authorizeHttpRequests(a -> a
                 .requestMatchers("/actuator/health").permitAll()
                 .requestMatchers("/api/auth/**").permitAll()
-                .anyRequest().denyAll())     // tickets se habilita en la fase 3
+                .requestMatchers(HttpMethod.PATCH, "/api/tickets/**").hasAnyRole("TECNICO", "ADMIN")
+                .requestMatchers("/api/tickets/**").authenticated()
+                .requestMatchers("/api/usuarios/**").hasRole("ADMIN")
+                .anyRequest().denyAll())
             .oauth2ResourceServer(o -> o
                 .bearerTokenResolver(lectorToken())
                 .jwt(j -> j.jwtAuthenticationConverter(conversorRol())))

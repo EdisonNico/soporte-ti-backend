@@ -31,6 +31,12 @@ public class Ticket {
         this.creador = creador;
     }
 
+    /** Cambia el estado y registra la fecha. */
+    public void cambiarEstado(Estado nuevo) {
+        this.estado = nuevo;
+        this.actualizadoEn = Instant.now();
+    }
+
     public Long getId() { return id; }
     public String getTitulo() { return titulo; }
     public String getDescripcion() { return descripcion; }
