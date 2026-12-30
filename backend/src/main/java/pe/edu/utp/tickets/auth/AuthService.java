@@ -25,7 +25,8 @@ import pe.edu.utp.tickets.repository.*;
 // noRollbackFor: los intentos fallidos y las revocaciones deben guardarse igual
 @Transactional(noRollbackFor = ApiException.class)
 public class AuthService {
-    private static final Duration VIDA_OTP = Duration.ofMinutes(5);
+    private static final Duration VIDA_OTP = Duration.ofSeconds(90);
+    private static final Duration VIDA_PERMISO = Duration.ofMinutes(10);
     private static final Duration VIDA_JWT = Duration.ofMinutes(15);
     public static final Duration VIDA_REFRESH = Duration.ofDays(7);
 
@@ -54,42 +55,83 @@ public class AuthService {
 
     /** Responde igual exista o no el correo, para no revelar quién está registrado. */
     public void registrar(Dtos.Registro d) {
-        // BCrypt admite como máximo 72 bytes (las tildes ocupan 2)
-        if (d.password().getBytes(StandardCharsets.UTF_8).length > 72)
-            throw new ApiException(HttpStatus.BAD_REQUEST, "La contraseña es demasiado larga");
-        String hash = cifrador.encode(d.password());
         String email = normalizar(d.email());
+        String nombre = d.nombre().strip();
+        String apellidos = d.apellidos().strip();
         Usuario u = usuarios.findByEmail(email).orElse(null);
-        if (u != null) {
-            if (u.isVerificado()) return;
-            Instant ahora = Instant.now();
-            // Máximo 1 código por minuto y 5 por hora
-            if (codigos.countByUsuarioIdAndCreadoEnAfter(u.getId(), ahora.minusSeconds(60)) > 0
-                    || codigos.countByUsuarioIdAndCreadoEnAfter(u.getId(), ahora.minus(Duration.ofHours(1))) >= 5) return;
-            u.actualizarRegistro(d.nombre().strip(), hash);
+        if (u == null) {
+            u = usuarios.save(new Usuario(nombre, apellidos, email));
+        } else if (u.isVerificado() || !puedeEnviar(u, Proposito.VERIFICACION)) {
+            return;
         } else {
-            u = usuarios.save(new Usuario(d.nombre().strip(), email, hash));
+            u.actualizarRegistro(nombre, apellidos);
         }
-        String codigo = String.format("%06d", azar.nextInt(1_000_000));
-        codigos.save(new CodigoOtp(u, cifrador.encode(codigo), Instant.now().plus(VIDA_OTP)));
-        eventos.publishEvent(new Correo.CodigoGenerado(email, codigo));
+        enviarCodigo(u, Proposito.VERIFICACION);
     }
 
-    public void verificar(Dtos.Verificacion d) {
+    /** Valida el código (un solo uso) y entrega el permiso para crear la contraseña. */
+    public Dtos.Permiso verificar(Dtos.Verificacion d) {
+        if (d.proposito() == Proposito.CONTRASENA)
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Solicitud no válida");
+        Usuario u = validarCodigo(d.email(), d.proposito(), d.codigo());
+        String token = aleatorio();
+        codigos.save(new CodigoOtp(u, Proposito.CONTRASENA, cifrador.encode(token),
+                Instant.now().plus(VIDA_PERMISO)));
+        return new Dtos.Permiso(token);
+    }
+
+    /** Envía el código de recuperación solo si la cuenta existe (sin avisarlo). */
+    public void recuperar(Dtos.Correo d) {
+        usuarios.findByEmail(normalizar(d.email()))
+                .filter(u -> puedeEnviar(u, Proposito.RECUPERACION))
+                .ifPresent(u -> enviarCodigo(u, Proposito.RECUPERACION));
+    }
+
+    /** Sirve para el registro y para recuperar la cuenta. */
+    public void guardarContrasena(Dtos.Contrasena d) {
+        String hash = cifrarClave(d.password());
+        Usuario u = validarCodigo(d.email(), Proposito.CONTRASENA, d.token());
+        u.cambiarPassword(hash);
+        u.verificar();
+        tokens.revocarTodos(u.getId()); // cierra las sesiones abiertas
+    }
+
+    private String cifrarClave(String password) {
+        // BCrypt admite como máximo 72 bytes (las tildes ocupan 2)
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72)
+            throw new ApiException(HttpStatus.BAD_REQUEST, "La contraseña es demasiado larga");
+        return cifrador.encode(password);
+    }
+
+    /** Máximo 1 código por minuto y 5 por hora. */
+    private boolean puedeEnviar(Usuario u, Proposito p) {
+        Instant ahora = Instant.now();
+        return codigos.countByUsuarioIdAndPropositoAndCreadoEnAfter(u.getId(), p, ahora.minusSeconds(60)) == 0
+                && codigos.countByUsuarioIdAndPropositoAndCreadoEnAfter(u.getId(), p, ahora.minus(Duration.ofHours(1))) < 5;
+    }
+
+    private void enviarCodigo(Usuario u, Proposito p) {
+        String codigo = String.format("%06d", azar.nextInt(1_000_000));
+        codigos.save(new CodigoOtp(u, p, cifrador.encode(codigo), Instant.now().plus(VIDA_OTP)));
+        eventos.publishEvent(new Correo.CodigoGenerado(u.getEmail(), codigo, p));
+    }
+
+    private Usuario validarCodigo(String email, Proposito p, String codigo) {
         ApiException error = new ApiException(HttpStatus.BAD_REQUEST, "Código incorrecto o vencido");
-        Usuario u = usuarios.findByEmail(normalizar(d.email())).orElseThrow(() -> error);
-        CodigoOtp otp = codigos.findFirstByUsuarioIdOrderByCreadoEnDesc(u.getId()).orElseThrow(() -> error);
+        Usuario u = usuarios.findByEmail(normalizar(email)).orElseThrow(() -> error);
+        CodigoOtp otp = codigos.findFirstByUsuarioIdAndPropositoOrderByCreadoEnDesc(u.getId(), p)
+                .orElseThrow(() -> error);
         if (!otp.estaVigente()) throw error;
         otp.registrarIntento();
-        if (!cifrador.matches(d.codigo(), otp.getCodigoHash())) throw error;
+        if (!cifrador.matches(codigo, otp.getCodigoHash())) throw error;
         otp.marcarUsado();
-        u.verificar();
+        return u;
     }
 
     public Resultado login(Dtos.Login d) {
         Usuario u = usuarios.findByEmail(normalizar(d.email())).orElse(null);
         boolean correcta = d.password().getBytes(StandardCharsets.UTF_8).length <= 72
-                && cifrador.matches(d.password(), u == null ? hashFalso : u.getPasswordHash());
+                && cifrador.matches(d.password(), u == null || u.getPasswordHash() == null ? hashFalso : u.getPasswordHash());
         if (u == null || !correcta || !u.isVerificado())
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Credenciales no válidas");
         return abrirSesion(u, Instant.now().plus(VIDA_REFRESH));
@@ -116,9 +158,7 @@ public class AuthService {
     }
 
     private Resultado abrirSesion(Usuario u, Instant expira) {
-        byte[] bytes = new byte[32];
-        azar.nextBytes(bytes);
-        String refresh = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String refresh = aleatorio();
         tokens.save(new RefreshToken(u, sha256(refresh), expira));
 
         Instant ahora = Instant.now();
@@ -131,6 +171,13 @@ public class AuthService {
         String token = jwt.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), datos))
                 .getTokenValue();
         return new Resultado(new Dtos.Sesion(token, Dtos.Perfil.de(u)), refresh, expira);
+    }
+
+    /** 32 bytes aleatorios en texto. */
+    private String aleatorio() {
+        byte[] bytes = new byte[32];
+        azar.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private static String normalizar(String email) {

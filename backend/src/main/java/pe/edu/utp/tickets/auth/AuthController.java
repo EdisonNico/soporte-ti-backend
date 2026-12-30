@@ -25,7 +25,13 @@ public class AuthController {
     void registro(@Valid @RequestBody Dtos.Registro d) { servicio.registrar(d); }
 
     @PostMapping("/verificar")
-    void verificar(@Valid @RequestBody Dtos.Verificacion d) { servicio.verificar(d); }
+    Dtos.Permiso verificar(@Valid @RequestBody Dtos.Verificacion d) { return servicio.verificar(d); }
+
+    @PostMapping("/recuperar")
+    void recuperar(@Valid @RequestBody Dtos.Correo d) { servicio.recuperar(d); }
+
+    @PostMapping("/contrasena")
+    void contrasena(@Valid @RequestBody Dtos.Contrasena d) { servicio.guardarContrasena(d); }
 
     @PostMapping("/login")
     ResponseEntity<Dtos.Sesion> login(@Valid @RequestBody Dtos.Login d) {

@@ -9,6 +9,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
+import pe.edu.utp.tickets.model.Proposito;
 
 /** Envía el código después de guardar los datos y en segundo plano. */
 @Component
@@ -23,7 +24,7 @@ public class Correo {
     }
 
     /** Aviso interno; el código nunca se escribe en los logs. */
-    public record CodigoGenerado(String email, String codigo) { }
+    public record CodigoGenerado(String email, String codigo, Proposito proposito) { }
 
     @Async
     @TransactionalEventListener
@@ -31,8 +32,9 @@ public class Correo {
         SimpleMailMessage m = new SimpleMailMessage();
         m.setFrom(remitente);
         m.setTo(evento.email());
-        m.setSubject("Tu código de verificación");
-        m.setText("Tu código es " + evento.codigo() + ". Vence en 5 minutos. Si no lo pediste, ignora este correo.");
+        m.setSubject(evento.proposito() == Proposito.RECUPERACION
+                ? "Recupera tu contraseña" : "Tu código de verificación");
+        m.setText("Tu código es " + evento.codigo() + ". Vence en 90 segundos y sirve una sola vez. Si no lo pediste, ignora este correo.");
         try {
             sender.send(m);
         } catch (MailException e) {

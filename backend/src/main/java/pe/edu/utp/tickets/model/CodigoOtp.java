@@ -14,6 +14,8 @@ public class CodigoOtp {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     private Usuario usuario;
     private String codigoHash;
+    @Enumerated(EnumType.STRING)
+    private Proposito proposito;
     private int intentos;
     private boolean usado;
     private Instant expiraEn;
@@ -21,7 +23,8 @@ public class CodigoOtp {
 
     protected CodigoOtp() { }
 
-    public CodigoOtp(Usuario usuario, String codigoHash, Instant expiraEn) {
+    public CodigoOtp(Usuario usuario, Proposito proposito, String codigoHash, Instant expiraEn) {
+        this.proposito = proposito;
         this.usuario = usuario;
         this.codigoHash = codigoHash;
         this.expiraEn = expiraEn;
