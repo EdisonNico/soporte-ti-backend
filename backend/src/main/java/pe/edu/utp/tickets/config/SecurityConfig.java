@@ -40,6 +40,8 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health").permitAll()
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers(HttpMethod.PATCH, "/api/tickets/**").hasAnyRole("TECNICO", "ADMIN")
+                // Solo el usuario reporta incidencias; soporte las atiende
+                .requestMatchers(HttpMethod.POST, "/api/tickets").hasRole("USUARIO")
                 .requestMatchers("/api/tickets/**").authenticated()
                 .requestMatchers("/api/usuarios/**").hasRole("ADMIN")
                 .anyRequest().denyAll())

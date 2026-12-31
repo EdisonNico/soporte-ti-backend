@@ -32,8 +32,11 @@ public class Correo {
         SimpleMailMessage m = new SimpleMailMessage();
         m.setFrom(remitente);
         m.setTo(evento.email());
-        m.setSubject(evento.proposito() == Proposito.RECUPERACION
-                ? "Recupera tu contraseña" : "Tu código de verificación");
+        m.setSubject(switch (evento.proposito()) {
+            case RECUPERACION -> "Recupera tu contraseña";
+            case LOGIN -> "Código para iniciar sesión";
+            default -> "Tu código de verificación";
+        });
         m.setText("Tu código es " + evento.codigo() + ". Vence en 90 segundos y sirve una sola vez. Si no lo pediste, ignora este correo.");
         try {
             sender.send(m);

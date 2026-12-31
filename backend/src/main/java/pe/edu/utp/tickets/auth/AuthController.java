@@ -34,8 +34,13 @@ public class AuthController {
     void contrasena(@Valid @RequestBody Dtos.Contrasena d) { servicio.guardarContrasena(d); }
 
     @PostMapping("/login")
-    ResponseEntity<Dtos.Sesion> login(@Valid @RequestBody Dtos.Login d) {
-        return conCookie(servicio.login(d));
+    void login(@Valid @RequestBody Dtos.Login d) {
+        servicio.login(d);     // solo envía el código
+    }
+
+    @PostMapping("/login/codigo")
+    ResponseEntity<Dtos.Sesion> confirmar(@Valid @RequestBody Dtos.CodigoLogin d) {
+        return conCookie(servicio.confirmarLogin(d));
     }
 
     @PostMapping("/refresh")

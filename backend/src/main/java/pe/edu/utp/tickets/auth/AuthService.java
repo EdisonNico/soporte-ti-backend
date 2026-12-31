@@ -36,11 +36,14 @@ public class AuthService {
     private final PasswordEncoder cifrador;
     private final JwtEncoder jwt;
     private final ApplicationEventPublisher eventos;
+    private final BloqueoLogin bloqueo;
     private final SecureRandom azar = new SecureRandom();
     private final String hashFalso;       // iguala el tiempo si el correo no existe
 
     public AuthService(UsuarioRepository usuarios, CodigoOtpRepository codigos, RefreshTokenRepository tokens,
-                       PasswordEncoder cifrador, JwtEncoder jwt, ApplicationEventPublisher eventos) {
+                       PasswordEncoder cifrador, JwtEncoder jwt, ApplicationEventPublisher eventos,
+                       BloqueoLogin bloqueo) {
+        this.bloqueo = bloqueo;
         this.usuarios = usuarios;
         this.codigos = codigos;
         this.tokens = tokens;
@@ -71,7 +74,7 @@ public class AuthService {
 
     /** Valida el código (un solo uso) y entrega el permiso para crear la contraseña. */
     public Dtos.Permiso verificar(Dtos.Verificacion d) {
-        if (d.proposito() == Proposito.CONTRASENA)
+        if (d.proposito() != Proposito.VERIFICACION && d.proposito() != Proposito.RECUPERACION)
             throw new ApiException(HttpStatus.BAD_REQUEST, "Solicitud no válida");
         Usuario u = validarCodigo(d.email(), d.proposito(), d.codigo());
         String token = aleatorio();
@@ -93,6 +96,7 @@ public class AuthService {
         Usuario u = validarCodigo(d.email(), Proposito.CONTRASENA, d.token());
         u.cambiarPassword(hash);
         u.verificar();
+        bloqueo.limpiar(u.getEmail()); // recuperar la cuenta quita el bloqueo
         tokens.revocarTodos(u.getId()); // cierra las sesiones abiertas
     }
 
@@ -128,12 +132,35 @@ public class AuthService {
         return u;
     }
 
-    public Resultado login(Dtos.Login d) {
-        Usuario u = usuarios.findByEmail(normalizar(d.email())).orElse(null);
+    public void login(Dtos.Login d) {
+        String email = normalizar(d.email());
+        int espera = bloqueo.segundosRestantes(email);
+        if (espera > 0)
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Demasiados intentos. Espera " + (espera > 60 ? (espera + 59) / 60 + " minutos" : espera + " segundos"));
+        Usuario u = usuarios.findByEmail(email).orElse(null);
         boolean correcta = d.password().getBytes(StandardCharsets.UTF_8).length <= 72
-                && cifrador.matches(d.password(), u == null || u.getPasswordHash() == null ? hashFalso : u.getPasswordHash());
-        if (u == null || !correcta || !u.isVerificado())
+                && cifrador.matches(d.password(),
+                        u == null || u.getPasswordHash() == null ? hashFalso : u.getPasswordHash());
+        if (u == null || !correcta || !u.isVerificado()) {
+            int minutos = bloqueo.registrarFallo(email);
+            if (minutos > 0)
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
+                        "Demasiados intentos. Espera " + minutos + (minutos == 1 ? " minuto" : " minutos"));
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Credenciales no válidas");
+        }
+        bloqueo.limpiar(email);
+        // Contraseña correcta: falta el código. Máximo 1 cada 30 s y 10 por hora
+        Instant ahora = Instant.now();
+        if (codigos.countByUsuarioIdAndPropositoAndCreadoEnAfter(u.getId(), Proposito.LOGIN, ahora.minusSeconds(30)) > 0
+                || codigos.countByUsuarioIdAndPropositoAndCreadoEnAfter(u.getId(), Proposito.LOGIN, ahora.minus(Duration.ofHours(1))) >= 10)
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Espera antes de pedir otro código");
+        enviarCodigo(u, Proposito.LOGIN);
+    }
+
+    /** Segundo paso: solo con el código válido se abre la sesión. */
+    public Resultado confirmarLogin(Dtos.CodigoLogin d) {
+        Usuario u = validarCodigo(d.email(), Proposito.LOGIN, d.codigo());
         return abrirSesion(u, Instant.now().plus(VIDA_REFRESH));
     }
 

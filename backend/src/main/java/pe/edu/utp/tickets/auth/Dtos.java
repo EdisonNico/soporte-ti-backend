@@ -40,5 +40,9 @@ public final class Dtos {
         }
     }
 
+    /** Segundo paso del login: código recibido por correo. */
+    public record CodigoLogin(@NotBlank @Email String email,
+                              @NotBlank @Pattern(regexp = "\\d{6}") String codigo) { }
+
     public record Sesion(String token, Perfil usuario) { }
 }

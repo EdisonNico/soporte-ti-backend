@@ -16,7 +16,9 @@ public final class TicketDtos {
     public record Vista(Long id, String titulo, String descripcion, String creador,
                         Prioridad prioridad, Estado estado) {
         static Vista de(Ticket t) {
-            return new Vista(t.getId(), t.getTitulo(), t.getDescripcion(), t.getCreador().getEmail(),
+            return new Vista(t.getId(), t.getTitulo(), t.getDescripcion(), 
+                    t.getCreador() == null ? "Usuario eliminado" : t.getCreador().getEmail(),
+                   
                     t.getPrioridad(), t.getEstado());
         }
     }

@@ -15,8 +15,8 @@ public class Ticket {
     private Prioridad prioridad;
     @Enumerated(EnumType.STRING)
     private Estado estado = Estado.ABIERTO;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    private Usuario creador;
+    @ManyToOne(fetch = FetchType.LAZY)
+    private Usuario creador;              // null si la cuenta fue eliminada
     @ManyToOne(fetch = FetchType.LAZY)
     private Usuario asignado;             // técnico responsable (opcional)
     private Instant creadoEn = Instant.now();
