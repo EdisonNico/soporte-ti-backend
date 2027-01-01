@@ -27,7 +27,6 @@ public class Usuario {
     }
 
     public Long getId() { return id; }
-    public String getNombre() { return nombre; }
     public String getNombreCompleto() { return (nombre + " " + apellidos).strip(); }
     public String getEmail() { return email; }
     public String getPasswordHash() { return passwordHash; }

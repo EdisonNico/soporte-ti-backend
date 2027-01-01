@@ -12,11 +12,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Máximo 20 peticiones por minuto y por IP en las rutas de autenticación.
- * Al desplegar (fase 5) hay que configurar la IP real detrás del proxy.
+ * Al desplegar hay que configurar la IP real detrás del proxy.
  */
 @Component
 public class LimitePeticiones extends OncePerRequestFilter {
     private static final int MAXIMO = 20;
+    private static final int MAXIMO_CORREOS = 5;
     private final Map<String, Integer> conteo = new ConcurrentHashMap<>();
     private long minuto;
 
@@ -28,7 +29,11 @@ public class LimitePeticiones extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain cadena)
             throws ServletException, IOException {
-        if (superaLimite(req.getRemoteAddr())) {
+        String ip = req.getRemoteAddr();
+        String ruta = req.getServletPath();
+        // Las rutas que envían correo tienen un tope más bajo
+        boolean enviaCorreo = ruta.equals("/api/auth/registro") || ruta.equals("/api/auth/recuperar");
+        if (superaLimite(ip, MAXIMO) || (enviaCorreo && superaLimite("correo:" + ip, MAXIMO_CORREOS))) {
             res.setStatus(429);
             res.setContentType("application/json;charset=UTF-8");
             res.getWriter().write("{\"mensaje\":\"Demasiados intentos, espera un minuto\"}");
@@ -37,12 +42,12 @@ public class LimitePeticiones extends OncePerRequestFilter {
         cadena.doFilter(req, res);
     }
 
-    private synchronized boolean superaLimite(String ip) {
+    private synchronized boolean superaLimite(String clave, int maximo) {
         long actual = System.currentTimeMillis() / 60_000;
         if (actual != minuto) {       // cada minuto se reinicia el conteo
             conteo.clear();
             minuto = actual;
         }
-        return conteo.merge(ip, 1, Integer::sum) > MAXIMO;
+        return conteo.merge(clave, 1, Integer::sum) > maximo;
     }
 }

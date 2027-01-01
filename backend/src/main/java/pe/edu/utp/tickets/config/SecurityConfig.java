@@ -7,11 +7,16 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import pe.edu.utp.tickets.model.Usuario;
+import pe.edu.utp.tickets.repository.UsuarioRepository;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.context.annotation.Configuration;
@@ -30,7 +35,7 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain filtro(HttpSecurity http) throws Exception {
+    SecurityFilterChain filtro(HttpSecurity http, UsuarioRepository usuarios) throws Exception {
         return http
             // La única cookie es SameSite=Strict; el resto usa el token en la cabecera
             .csrf(csrf -> csrf.disable())
@@ -47,7 +52,7 @@ public class SecurityConfig {
                 .anyRequest().denyAll())
             .oauth2ResourceServer(o -> o
                 .bearerTokenResolver(lectorToken())
-                .jwt(j -> j.jwtAuthenticationConverter(conversorRol())))
+                .jwt(j -> j.jwtAuthenticationConverter(conversorRol(usuarios))))
             .build();
     }
 
@@ -57,12 +62,14 @@ public class SecurityConfig {
         return req -> req.getServletPath().startsWith("/api/auth/") ? null : normal.resolve(req);
     }
 
-    /** Convierte el dato "rol" del JWT en un permiso de Spring. */
-    private JwtAuthenticationConverter conversorRol() {
-        JwtAuthenticationConverter c = new JwtAuthenticationConverter();
-        c.setJwtGrantedAuthoritiesConverter(
-                jwt -> List.of(new SimpleGrantedAuthority("ROLE_" + jwt.getClaimAsString("rol"))));
-        return c;
+    /** El rol se lee de la base: si la cuenta cambió o se eliminó, vale al instante. */
+    private Converter<Jwt, AbstractAuthenticationToken> conversorRol(UsuarioRepository usuarios) {
+        return jwt -> {
+            Usuario u = usuarios.findById(Long.valueOf(jwt.getSubject()))
+                    .orElseThrow(() -> new BadCredentialsException("Sesión no válida"));
+            return new JwtAuthenticationToken(jwt,
+                    List.of(new SimpleGrantedAuthority("ROLE_" + u.getRol().name())));
+        };
     }
 
     /** Clave secreta para firmar (mínimo 32 bytes en Base64). */

@@ -28,7 +28,7 @@ public class AuthService {
     private static final Duration VIDA_OTP = Duration.ofSeconds(90);
     private static final Duration VIDA_PERMISO = Duration.ofMinutes(10);
     private static final Duration VIDA_JWT = Duration.ofMinutes(15);
-    public static final Duration VIDA_REFRESH = Duration.ofDays(7);
+    private static final Duration VIDA_REFRESH = Duration.ofDays(7);
 
     private final UsuarioRepository usuarios;
     private final CodigoOtpRepository codigos;
@@ -120,6 +120,7 @@ public class AuthService {
         eventos.publishEvent(new Correo.CodigoGenerado(u.getEmail(), codigo, p));
     }
 
+    /** Revisa vigencia e intentos; si es correcto, lo marca como usado. */
     private Usuario validarCodigo(String email, Proposito p, String codigo) {
         ApiException error = new ApiException(HttpStatus.BAD_REQUEST, "Código incorrecto o vencido");
         Usuario u = usuarios.findByEmail(normalizar(email)).orElseThrow(() -> error);
@@ -132,6 +133,7 @@ public class AuthService {
         return u;
     }
 
+    /** Primer paso: valida la contraseña y envía el código al correo. */
     public void login(Dtos.Login d) {
         String email = normalizar(d.email());
         int espera = bloqueo.segundosRestantes(email);

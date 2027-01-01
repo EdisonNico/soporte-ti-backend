@@ -3,6 +3,7 @@ package pe.edu.utp.tickets.ticket;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,8 +28,10 @@ public class TicketController {
 
     /** El usuario ve los suyos; técnico y admin ven todos. */
     @GetMapping
-    public List<TicketDtos.Vista> listar(@AuthenticationPrincipal Jwt jwt) {
-        boolean soloPropios = "USUARIO".equals(jwt.getClaimAsString("rol"));
+    public List<TicketDtos.Vista> listar(Authentication auth, @AuthenticationPrincipal Jwt jwt) {
+        // Usa el rol actual de la base, no el que viaja en el token
+        boolean soloPropios = auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_USUARIO".equals(a.getAuthority()));
         List<Ticket> lista = soloPropios
                 ? tickets.findByCreadorIdOrderByCreadoEnDesc(Long.valueOf(jwt.getSubject()))
                 : tickets.findAllByOrderByCreadoEnDesc();

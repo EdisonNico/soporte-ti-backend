@@ -17,8 +17,6 @@ public class Ticket {
     private Estado estado = Estado.ABIERTO;
     @ManyToOne(fetch = FetchType.LAZY)
     private Usuario creador;              // null si la cuenta fue eliminada
-    @ManyToOne(fetch = FetchType.LAZY)
-    private Usuario asignado;             // técnico responsable (opcional)
     private Instant creadoEn = Instant.now();
     private Instant actualizadoEn = Instant.now();
 
@@ -43,5 +41,4 @@ public class Ticket {
     public Prioridad getPrioridad() { return prioridad; }
     public Estado getEstado() { return estado; }
     public Usuario getCreador() { return creador; }
-    public Usuario getAsignado() { return asignado; }
 }
